@@ -36,6 +36,7 @@
 #include "urmem/urmem.hpp"
 #include "cpptoml/include/cpptoml.h"
 
+#include <algorithm>
 #include <unordered_set>
 #include <set>
 #include <limits>
@@ -114,8 +115,11 @@ class PluginComponent final : public IComponent,
   static PluginComponent *&get();
 
  private:
+  void removeNetworkEventHandlers(INetwork *network);
+
   ICore *core_{};
   IPawnComponent *pawn_component_{};
+  std::vector<INetwork *> networks_;
 
   void *plugin_data_[MAX_PLUGIN_DATA]{};
 };
