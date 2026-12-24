@@ -60,6 +60,7 @@ void PluginComponent::onInit(IComponentList *components) {
   for (auto network : core_->getNetworks()) {
     network->getInEventDispatcher().addEventHandler(this);
     network->getOutEventDispatcher().addEventHandler(this);
+    networks_.push_back(network);
   }
 
   plugin_data_[PLUGIN_DATA_LOGPRINTF] =
@@ -106,8 +107,32 @@ bool PluginComponent::onSendRPC(IPlayer *peer, int id, NetworkBitStream &bs) {
   return Plugin::OnEvent<PR_OUTGOING_RPC>(peer ? peer->getID() : -1, id, &bs);
 }
 
+void PluginComponent::removeNetworkEventHandlers(INetwork *network) {
+  network->getInEventDispatcher().removeEventHandler(this);
+  network->getOutEventDispatcher().removeEventHandler(this);
+}
+
 void PluginComponent::onFree(IComponent *component) {
+  // The core forgets its networks before it frees the components, so
+  // getNetworks() is empty here. A network that goes away first must not be
+  // touched afterwards.
+  if (component->componentType() == ComponentType::Network) {
+    auto network = static_cast<INetworkComponent *>(component)->getNetwork();
+    auto it = std::find(networks_.begin(), networks_.end(), network);
+
+    if (it != networks_.end()) {
+      removeNetworkEventHandlers(network);
+      networks_.erase(it);
+    }
+  }
+
   if (component == pawn_component_ || component == this) {
+    // Players and NPCs still get messages while the other components are freed
+    for (auto network : networks_) {
+      removeNetworkEventHandlers(network);
+    }
+    networks_.clear();
+
     Plugin::DoUnload();
 
     if (pawn_component_) {
